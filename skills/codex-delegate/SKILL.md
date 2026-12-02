@@ -17,6 +17,7 @@ This skill defines how an orchestrating **Tech Lead** offloads heavy coding work
 - **Independent reasoning before synthesis**: On exploration, diagnosis, and design tasks, state the problem, constraints, and product intent (*Why*) without anchoring Codex to a preconceived solution. Have Codex surface its **key assumptions and rejected alternatives** so both models complement each other's blind spots.
 - **Resolve divergence via dialectic `resume`**: When the two models disagree or an assumption looks shaky, neither blindly trust nor override on intuition alone—pose a concrete counter-hypothesis via `resume` and let Codex verify or falsify it against the codebase until material disagreement converges (stop once no new evidence emerges).
 - **Lock contracts and boundaries; free internal implementation**: Give `worker` clear outcomes, external contracts, authorized scope, and test budget, then let it execute independently to completion and verify afterward—pausing early only when changing agreed behavior, contracts, or scope.
+- **Watch both models' recurring biases**: Codex skews toward **context-free worst-case defensiveness** (rigid guards, extra validations, and speculative test bloat when writing; inflated out-of-model risks when reviewing) and proceeding on silent product assumptions; Tech Lead skews toward missing subtle code invariants from staying high-level and prematurely anchoring Codex to a preconceived fix.
 
 ---
 
