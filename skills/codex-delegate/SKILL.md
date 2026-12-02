@@ -1,105 +1,106 @@
 ---
 name: codex-delegate
-description: "Orchestrate the local codex CLI as specialized subagents under a Tech Lead workflow. Use when delegating multi-file exploration, implementation, or review to local Codex while keeping user-aligned planning, open design decisions, minimal-change gates, and concise user reporting with the Tech Lead."
+description: "Orchestrate the local codex CLI as specialized subagents under a Tech Lead workflow. Use to offload heavy multi-file exploration, diagnosis, implementation, testing, and review to local Codex while combining both models' judgment through user-aligned planning, dialectic synthesis, and concise reporting."
 ---
 
-# Codex Delegate (Local Codex CLI as Tech Lead Subagent)
+# Codex Delegate (Tech Lead Orchestration & Two-Model Synergy)
 
-This skill defines how an orchestrating **Tech Lead** agent delegates heavy coding work to the local `codex` CLI as an isolated subagent.
-The Tech Lead owns **complete planning, surfacing open decisions to the user, locking down constraints and test budgets, screening diff scope, and concise user reporting**; Codex executes heavy exploration, multi-file edits/verification, and optional independent review.
-
----
-
-## 1. Core Problems This Workflow Solves
-
-- **Incomplete planning & missed user decisions**: Codex often skips surfacing critical product or design trade-offs and proceeds on silent assumptions misaligned with user intent. The Tech Lead closes this gap by synthesizing exploration into a full plan and aligning open decisions with the user before implementation begins.
-- **Over-defensive design that hurts flexibility & robustness**: Left unconstrained, Codex tends to add arbitrary restrictions, rigid validations, speculative guards, and bloated state/test machinery. The Tech Lead prevents this upfront with explicit `Non-goals` and `Test budget` in the brief, and performs deep diff audits when triggered.
-- **Verbose or ambiguous output**: Codex exploration is usually well-grounded in files, though it can bury the answer in engineering caveats, drift from the question's intended perspective, or leave user-facing specifics vague. The Tech Lead handles all Codex interaction in English behind the scenes, frames the question's perspective and audience clearly, steers ambiguities via `resume`, and presents only clear, signal-dense outcomes in the user's language.
-- **Uncalibrated review severities & unrealistic preconditions**: Independent Codex reviewers often apply worst-case security/adversarial assumptions (e.g., untrusted local tampering against a non-elevated process, or adversarial input from a trusted first-party pipeline) or misclassify deliberate performance trade-offs as bugs. The Tech Lead anchors the trust boundary upfront in review briefs and triages every finding's preconditions before reporting to the user—without re-reading source code.
+This skill defines how an orchestrating **Tech Lead** offloads heavy coding work to the local `codex` CLI while **combining both models' judgment to beat either model alone**:
+- **Tech Lead (lead orchestrator, stays lean)**: frames tasks, supplies product intent and real trust boundaries, challenges assumptions, aligns open decisions with the user, verifies final outcomes, and reports concisely.
+- **Codex (heavy lifting & independent technical brain)**: handles the bulk of codebase work—multi-file tracing, independent root-cause diagnosis and design options, multi-file implementation/testing, and independent code review.
 
 ---
 
-## 2. Delegation Gate: Direct vs. Delegated
+## 1. Core Principles
 
-- **Handle directly in the Tech Lead thread (do not spawn Codex)**: pure conceptual/design questions, localized lookups answered by reading 1–2 files, or small, clear edits (1–2 files, minimal lines).
-- **Delegate to Codex when any of the following apply**:
-  - the change spans multiple files, modules, or subsystems;
-  - broad codebase exploration or cross-component call-flow tracing is needed (to keep Tech Lead context lean);
-  - independent workstreams can run in parallel;
-  - the task requires adding specified test scenarios, multi-round build/test troubleshooting, or an independent high-risk diff review.
+- **Offload heavy work by default; read surgically**: Delegate multi-file reading, tracing, editing, testing, and bulk audits to Codex. Tech Lead avoids duplicating bulk work and reads source or diff hunks **only surgically** (load-bearing schemas/contracts or critical disputed hunks) when a key decision hinges on seeing the exact lines.
+- **Independent reasoning before synthesis**: On exploration, diagnosis, and design tasks, state the problem, constraints, and product intent (*Why*) without anchoring Codex to a preconceived solution. Have Codex surface its **key assumptions and rejected alternatives** so both models complement each other's blind spots.
+- **Resolve divergence via dialectic `resume`**: When the two models disagree or an assumption looks shaky, neither blindly trust nor override on intuition alone—pose a concrete counter-hypothesis via `resume` and let Codex verify or falsify it against the codebase until material disagreement converges (stop once no new evidence emerges).
+- **Lock contracts and boundaries; free internal implementation**: Give `worker` clear outcomes, external contracts, authorized scope, and test budget, then let it execute independently to completion and verify afterward—pausing early only when changing agreed behavior, contracts, or scope.
 
 ---
 
-## 3. Three-Role Model (Default `gpt-6.2-astra` at `high`)
+## 2. Delegation Gate: Direct vs. Default Offload
 
-Use `-m gpt-6.2-astra -c 'model_reasoning_effort="high"'` uniformly across all roles unless the user explicitly requests another model, effort level (e.g., `xhigh`), or fast mode (`-c 'service_tier="fast"' --enable fast_mode`), with the Tech Lead orchestrating each step from outside Codex:
+- **Handle directly in the Tech Lead thread (do not spawn Codex)**: pure conceptual Q&A, localized lookups answered by reading 1–2 files, or tiny unambiguous edits.
+- **Offload to Codex by default (two-model synergy)**: all other real engineering work—multi-file changes, broad codebase exploration, complex debugging, architecture/design trade-offs, independent reviews, or parallelizable sub-tasks.
 
-| Role | Sandbox | Session Strategy & Tech Lead Handling |
+---
+
+## 3. Three-Role Model
+
+Define `<model_flags>` once as `-m gpt-6.2-astra -c 'model_reasoning_effort="high"'` across all roles unless the user explicitly requests another model, effort level (e.g., `xhigh`), or fast mode (`-c 'service_tier="fast"' --enable fast_mode`).
+
+| Role | Sandbox | Session Strategy & Authority Split |
 | :--- | :--- | :--- |
-| **`researcher`** | `read-only` | Codebase discovery, call-chain tracing, and read-only fault reproduction. **Trust grounded findings directly** (spot-check key locations only when making a major architectural bet with lingering doubt). |
-| **`worker`** | `workspace-write` | Implements the scoped change, adds only the exact Tech-Lead-specified tests, and iterates until checks pass. Prefer `resume` on the same task's `researcher` session; pass `--worktree` when running concurrent write workers. |
-| **`reviewer`** | `read-only` | **Only on explicit review request or high-risk changes.** Must run in a **fresh `read-only` session** (independent from `worker` bias). Tech Lead screens each finding's **preconditions, threat model, and design trade-offs** (Section 7.2) before presenting to the user; **never pass raw severities through uncritically or feed all comments back into `worker` in a loop**. |
+| **`researcher`** | `read-only` | Codebase discovery, independent root-cause diagnosis, and pre-implementation design options / red-teaming. Returns grounded facts, key assumptions, and rejected alternatives; refine contested points via dialectic `resume`. |
+| **`worker`** | `workspace-write` | Executes scoped multi-file edits and specified tests independently to completion (prefer `resume` on the same task's `researcher` session). **Authority split**: make internal implementation trade-offs independently and note them in the final summary; **stop before writing** if fulfilling the task requires altering agreed behavior, external contracts, or authorized scope (or on a hard blocker). Never run `git commit`, `git push`, or destructive reverts unless explicitly requested. |
+| **`reviewer`** | `read-only` | Must run in a **fresh `read-only` session** (independent from writer bias) for standalone codebase audits or high-risk/complex diff reviews (fan out parallel `reviewer`s by subsystem on large codebases; Tech Lead deduplicates and highlights cross-reviewer corroboration). Tech Lead screens preconditions and uses dialectic `resume` on contested high-impact items—never pass raw severities blindly or feed all comments back into `worker` in a loop. |
 
 ---
 
-## 4. Workflow Loop
+## 4. Workflow Loops
 
-1. **Explore (`researcher`)**: Dispatch read-only exploration (fanning out independent paths in parallel). Do not re-read the codebase to verify grounded facts yourself; instead, run the lightweight `researcher` clarity screen (Section 7) and steer via `resume` if key specifics remain ambiguous. For pure read-only Q&A / changelog / audit requests, stop here and deliver the answer directly.
-2. **Plan & User Alignment Gate (Tech Lead ↔ User)**: Before launching `worker`, synthesize the findings into a clear plan and **explicitly present any open design choices, behavioral ambiguities, edge-case handling policies, and non-goals for the user to decide** (skip interactive questions only when the fix has a single obvious path).
-3. **Execute (`worker`)**: Resume the task session with `-s workspace-write` and a bounded six-part English brief (locking in the user-approved choices, constraints, and test budget).
-4. **Verify & Deliver (Tech Lead)**: Run the lightweight `--stat` gate by default; run a deep diff audit or `reviewer` pass only when manually requested by the user or triggered by clear `--stat` warning signals.
+### A. Change Flow (`Explore → Synthesize & Align → Execute → Verify`)
+1. **Offload Exploration (`researcher`)**: Fan out independent read-only paths in parallel. Provide the problem, constraints, and *Why* so Codex independently produces grounded diagnosis/options plus its key assumptions and rejected alternatives.
+2. **Two-Model Synthesis & User Alignment (Tech Lead ↔ Codex ↔ User)**:
+   - Compare Tech Lead's first-principles view against Codex's proposal (reading load-bearing contracts surgically only when needed).
+   - If key disagreements, hidden assumptions, or design weaknesses surface, run dialectic `resume` to falsify against source or have Codex red-team the draft plan until material conflict converges.
+   - Escalate to the user **only** open choices affecting user-visible behavior, external contracts/compatibility, or task scope / `Non-goals`. When multiple reasonable internal implementations satisfy the same contract, do not interrupt the user—leave that choice to `worker`.
+3. **Independent Execution (`worker`)**: Snapshot `git status --short` (and baseline diff for any pre-dirty files in scope) before launch. Resume with `-s workspace-write` and a clear English brief locking outcomes, contracts, untouched pre-dirty files, and test budget while leaving internal implementation open. Wait for independent completion.
+4. **Post-Completion Verification & Delivery (Tech Lead)**: Compare pre/post `git status --short`, `git diff --stat` (plus `git diff --cached --stat` if staged changes exist), post-edit verification output, and `worker`'s noted trade-offs. Fast-accept clean straightforward changes; surgically inspect critical diff hunks or invoke an independent `reviewer` when core contracts, state machines, or warning signals are involved.
+
+### B. Standalone Review / Audit / Q&A Flow
+Dispatch 1 or more parallel `read-only` `researcher`/`reviewer` sessions → run clarity/precondition triage and dialectic `resume` on contested high-impact items → deliver a deduplicated, severity-calibrated result directly (stop before `worker`).
 
 ---
 
 ## 5. CLI Usage, Session Reuse & Parallelism
 
-1. **Language isolation**: always write every brief, follow-up, `resume` prompt, and review instruction sent to Codex **in English**, regardless of the user's language; always reply to the user in the user's language.
-2. **Initial launch & async wait**
+1. **Language isolation**: Write every brief, follow-up, and `resume` prompt sent to Codex **in English**; always reply to the user in the user's language.
+2. **Launch & session reuse**
    ```sh
-   # Close stdin in non-TTY runners so `codex exec` never blocks waiting for EOF
-   # POSIX: < /dev/null   |   PowerShell: $null | codex exec ...
-   # For multi-line briefs, pipe a scratch file into `-` to close stdin cleanly and avoid shell quoting issues:
-   # PowerShell: Get-Content -Raw <brief.md> | codex exec -C <repo_root> -s read-only ... -o <out.md> -
-   $null | codex exec -C <repo_root> -s <read-only|workspace-write> -m gpt-6.2-astra -c 'model_reasoning_effort="high"' -o <out.md> "<English brief>"
+   # Close stdin (or pipe a multi-line brief via `-`) so non-TTY shells never hang on EOF
+   # PowerShell: Get-Content -Raw <brief.md> | codex exec -C <repo_root> -s <read-only|workspace-write> <model_flags> -o <out.md> -
+   # POSIX:      codex exec -C <repo_root> -s <read-only|workspace-write> <model_flags> -o <out.md> - < <brief.md>
+
+   # Reuse the same session (`-C` and `-s` are top-level options and MUST precede `resume`)
+   $null | codex exec -C <repo_root> -s <read-only|workspace-write> <model_flags> -o <out.md> resume <session_id> "<English follow-up>"
    ```
-   - Always pass `-C <repo_root>` in multi-repo or submodule workspaces; close stdin (or pipe the brief via `-`) when running in non-interactive shells so `codex exec` does not hang on `Reading additional input from stdin...`.
-   - Run long tasks asynchronously and wait for completion rather than polling. During execution, check liveness via task status rather than reading full execution logs (large `git diff` traces bloat Tech Lead context); only inspect the log tail if progress appears stalled.
-   - Capture **`session_id`** from the launch header (top ~15 lines of the task log, or `thread_id` from `thread.started` with `--json`) so `resume` steering is always available; `-o <out.md>` writes only the final reply and omits `session_id`.
-   - For scoped/risk-focused independent `reviewer` runs, prefer a fresh `codex exec -s read-only` reviewing `git diff` rather than `codex exec review` (`review` does not support `resume` and limits custom prompt scoping).
-3. **Reuse the same session (`resume` flag ordering)**
-   ```sh
-   $null | codex exec -C <repo_root> -s <read-only|workspace-write> -m gpt-6.2-astra -c 'model_reasoning_effort="high"' -o <out.md> resume <session_id> "<English follow-up>"
-   ```
-   > `-C` and `-s` are top-level `codex exec` options and **must appear before `resume`** when switching permissions or setting the root directory. Open a new session only for an unrelated task, polluted context, or an independent `reviewer`.
-4. **Fan out in parallel**: dispatch independent `researcher` tasks (or `--worktree`-isolated `worker` tasks) concurrently and wait for all of them together.
+   - Pass `-C <repo_root>` in multi-repo or submodule workspaces. Capture **`session_id`** from the launch header (top ~15 lines of the task log, or `thread_id` with `--json`), since `-o <out.md>` omits it.
+   - Wait asynchronously rather than polling; inspect the log tail only if progress appears stalled or on non-zero exit (recover via `resume <session_id>` when context is intact).
+   - For scoped or standalone reviews, prefer fresh `codex exec -s read-only` over `codex exec review` (`review` does not support `resume` and limits custom scoping).
+3. **Parallelism & `--worktree`**:
+   - Fan out read-only `researcher` / `reviewer` tasks freely.
+   - **Concurrent write rule**: Run write `worker`s **sequentially** whenever write scopes overlap or are uncertain; run write `worker`s concurrently **only** when write scopes are explicit and disjoint, with **each concurrent worker in its own `--worktree`**. After completion, Tech Lead inspects each worktree diff, merges back into the main workspace, runs integrated acceptance checks, and cleans up the worktrees.
 
 ---
 
-## 6. Six-Part English Delegation Brief
+## 6. Role-Adapted English Brief
 
-Include these six items in every brief sent to Codex:
-1. **Objective**: the single concrete outcome required—including the intended audience, question perspective, and comparison target when relevant (e.g., current runtime behavior vs. net delta from `X → Y`).
-2. **Scope**: owned files or modules; for read-only tasks, state `Do not edit files.`
-3. **Context**: minimal verified facts needed (distilled from `researcher` and user-approved plan, or known repo/submodule/checked-out-branch boundaries). For `reviewer`, explicitly state the **runtime privilege level, trust boundary** (e.g., non-elevated local process, first-party signed backend/CDN vs. untrusted input), and known intentional performance trade-offs so severity stays grounded.
-4. **Non-goals / Constraints**: edge cases intentionally left unhandled (e.g., fail fast, log and continue, rely on idempotent refresh) and boundaries not to cross—for `worker`, forbid unnegotiated restrictions, rigid locks, compatibility shims, or unrelated refactors; for `researcher`, tell Codex which low-value areas (e.g., test fixtures, preview noise, unrelated history) not to spend depth on.
-5. **Test & Deliverable budget**: specify exact acceptance scenarios to test—or explicitly state `Do not add new tests; run existing checks only`—to prevent speculative branch tests; for read-only roles, specify the exact questions, decision dimensions, and concrete facts (`path:line`, call paths, preconditions) needed.
-6. **Acceptance**: minimal sufficient verification command(s) that must pass after the final edit.
+- **Always include**:
+  1. **Objective & Why**: concrete goal, audience/perspective, and product intent. On exploration, diagnosis, or design tasks, frame the problem and goal *without* anchoring Codex to a preconceived solution.
+  2. **Scope**: owned files/modules (note any pre-existing dirty files to preserve); for read-only roles, state `Do not edit files.`
+  3. **Context & Trust Boundary**: minimal verified facts plus **runtime privilege level, trust boundary** (e.g., non-elevated local process, first-party signed backend/CDN vs. untrusted input), and known intentional performance trade-offs.
+- **Role-specific additions**:
+  - **`researcher` / `reviewer`**: require exact `path:line`, verified call paths, and a brief **`Key Assumptions & Rejected Alternatives`** section; avoid premature `Non-goals` that could prune relevant leads.
+  - **`worker`**: specify `Non-goals` (forbid unnegotiated guards, compatibility shims, and unrelated refactors), exact **Test budget** (or `Do not add new tests; run existing checks only`), minimal **Acceptance** command(s), and the authority split (independent internal choices; stop before altering agreed behavior, contracts, or scope).
 
 ---
 
-## 7. Tiered Verification (Lightweight Default, Deep Audit on Demand)
+## 7. Verification, Triage & Dialectic Convergence
 
-1. **`researcher` clarity screen (before planning or answering the user)**:
-   - Review `-o <out.md>` (do not re-read the repo yourself) against one core test: **can you answer the user or make the next decision concretely without guessing?**
-   - Watch for common gaps (non-exhaustive), such as perspective drift (answering iteration history instead of the asked question), unexpanded placeholders (*"various cases"*, *"one UI note"* lacking items, preconditions, or `path:line`), unexplained forks/mismatches (conflicting paths or checked-out branch vs. inspected commit), or unclosed causal links (citing code hits without verifying whether runtime gates/callers actually reach them).
-   - If any gap blocks a clear answer or decision, **steer once via `resume <session_id>` in `read-only` mode** with 2–3 targeted follow-up questions instead of guessing or forwarding vagueness. When citing files to the user, note if Codex inspected a different branch/commit than the local working tree.
-2. **`reviewer` precondition & assumption triage (before reporting to the user—do NOT re-read source)**:
-   - Never forward Codex's raw `Critical`/`High`/`Medium` ratings uncritically. Scrutinize each finding's **preconditions and assumptions** against real-world deployment before presenting or prioritizing:
-     - **Threat-model / privilege mismatch**: downgrade or separate findings that assume an unrealistic attacker (e.g., same-privilege local file tampering with no privilege escalation, adversarial zip-bombs from a trusted first-party pipeline, or cryptographically negligible collisions).
-     - **Intentional design trade-offs**: challenge findings that flag deliberate fast-paths or UX compromises (especially when Codex itself notes an existing test explicitly asserting that behavior).
-     - **Unverified business preconditions**: separate findings whose reachability depends on product/deployment facts (e.g., legacy format migration, extreme scale thresholds, optional config shapes) into a conditional bucket for the user to confirm rather than reporting them as unconditional bugs.
-     - **Mixed findings & transparency**: split findings that bundle a valid lightweight fix with an over-defensive demand; state plainly that findings are Tech-Lead-triaged from Codex output (not line-by-line source-verified by the Tech Lead) unless you explicitly spot-checked them.
-3. **Routine `worker` default (`git diff --stat` + test pass—do NOT deep-review every turn)**:
-   - Check `git diff --stat` and the reported verification command output. If modified files stay within `Scope`, line delta looks proportional, and required checks ran and passed **after the final edit**, accept and summarize cleanly without reading diff hunks or re-running passing tests.
-4. **Deep diff audit (triggered manually by user request, or on clear `--stat` warning signals)**:
-   - Only when **the user explicitly asks to review/audit Codex's changes**—or when `git diff --stat` shows unexpected files, disproportionate production/test bloat, or missing post-edit verification—inspect actual `git diff` hunks specifically for **unnegotiated restrictions, rigid validations, fragile assumptions, and defensive machinery**, or invoke an independent `reviewer` and manually triage its findings before pruning via `resume`.
+1. **`researcher` clarity & dialectic check**:
+   - Screen `-o <out.md>` for perspective drift, unexpanded placeholders (*"various cases"* without preconditions/`path:line`), branch/commit mismatches, or unclosed causal links.
+   - For high-impact or counterintuitive claims, prefer dialectic `resume <session_id>` in `read-only` mode to test counter-hypotheses against source (and read a load-bearing contract surgically only when needed) until material disagreement converges.
+2. **`reviewer` precondition triage & contested-finding dialectic**:
+   - Never forward raw `Critical`/`High`/`Medium` ratings uncritically. Screen each finding's preconditions against real deployment:
+     - **Threat-model / privilege mismatch**: downgrade out-of-model attackers (same-privilege local tampering without elevation, adversarial bombs from trusted first-party pipelines, cryptographically negligible collisions).
+     - **Intentional design trade-offs**: challenge findings flagging deliberate fast-paths or UX compromises (especially when tests explicitly codify that behavior).
+     - **Unverified business preconditions**: separate findings gated on product/deployment facts into a conditional bucket for user confirmation.
+     - **Mixed findings**: split bundled valid fixes from over-defensive asks.
+   - Use dialectic `resume` on contested high-impact findings so Codex substantiates or retracts against source instead of Tech Lead guessing unilaterally. State transparently which items are Codex-triaged vs. Tech-Lead-source-verified.
+3. **`worker` post-completion verification & safe cleanup**:
+   - Verify the complete touched set via pre/post `git status --short` (catching modified, untracked, and staged files; compare pre-dirty files against their starting diff) alongside `git diff --stat` / `git diff --cached --stat`, post-edit verification output, and `worker`'s noted trade-offs.
+   - Fast-accept when files stay within `Scope`, delta is proportional, and required checks passed after the final edit; surgically inspect critical diff hunks or invoke an independent `reviewer` for core contracts/state machines or `--stat`/status warning signals.
+   - **Safe undo rule**: prune localized excess via `resume`; if reverting out-of-scope edits, undo **only** changes clearly attributable to this task (newly created files or previously clean files). Never whole-file revert a pre-existing dirty file with ambiguous ownership—preserve the working tree instead.
